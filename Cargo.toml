@@ -48,7 +48,8 @@ nng = "1.0"
 sled = "0.34"
 
 # Analytics & Reporting
-duckdb = { version = "1.0", features = ["bundled"] }
+# parquet is compiled in: autoloading it from the extension repository at runtime is not reliable in CI or air-gapped deployments.
+duckdb = { version = "1.0", features = ["bundled", "parquet"] }
 parquet = "60"
 arrow-array = "60"
 arrow-schema = "60"
