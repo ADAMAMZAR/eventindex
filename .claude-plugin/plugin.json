@@ -1,0 +1,19 @@
+{
+  "name": "eventindex",
+  "displayName": "EventIndex",
+  "description": "Event-risk hedging for treasury and risk teams: read a hedger's event-risk exposure, pre-check a hedge order against the compliance policy, and simulate budget-at-risk with and without the hedge, through the read-only eventindex-mcp server.",
+  "author": {
+    "name": "Esploro Group"
+  },
+  "homepage": "https://github.com/esploro-group/eventindex",
+  "repository": "https://github.com/esploro-group/eventindex",
+  "license": "MIT",
+  "keywords": [
+    "treasury",
+    "risk",
+    "hedging",
+    "compliance",
+    "monte-carlo",
+    "mcp"
+  ]
+}

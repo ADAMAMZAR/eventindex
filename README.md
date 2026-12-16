@@ -41,7 +41,7 @@ MCP server for AI agents.
 
 ## Contents
 
-[Quickstart](#quickstart) · [What's inside](#whats-inside) · [MCP server](#mcp-server) · [Integrations](#integrations) · [Architecture](#architecture) · [Configuration](#configuration) · [Positioning](#positioning) · [Development](#development)
+[Quickstart](#quickstart) · [What's inside](#whats-inside) · [MCP server](#mcp-server) · [Claude Code or Codex](#use-it-from-claude-code-or-codex) · [Integrations](#integrations) · [Architecture](#architecture) · [Configuration](#configuration) · [Positioning](#positioning) · [Development](#development)
 
 ## Quickstart
 
@@ -146,6 +146,31 @@ claude mcp add eventindex -- eventindex-mcp
 Use the absolute path from `which eventindex-mcp` if a GUI client does not
 inherit your shell `PATH`. Registry manifest: [`mcp/server.json`](mcp/server.json)
 (`io.github.esploro-group/eventindex`). More in [`mcp/README.md`](mcp/README.md).
+
+## Use it from Claude Code or Codex
+
+Install the MCP server, add the plugin, and ask your agent about a hedger's event risk. The
+plugin's three skills cover the treasury workflow: event-risk exposure for a portfolio, a
+compliance pre-check of a hedge order, and a hedged vs unhedged budget-at-risk simulation. They
+make the agent quote the tool output rather than invent figures.
+
+```sh
+cargo install --locked --git https://github.com/esploro-group/eventindex eventindex-mcp   # Rust 1.89+; no registry releases
+
+# Claude Code
+claude plugin marketplace add esploro-group/eventindex
+claude plugin install eventindex@eventindex
+
+# OpenAI Codex CLI
+codex plugin marketplace add esploro-group/eventindex
+codex plugin add eventindex@eventindex
+```
+
+The portfolio tools serve the demo dataset today ([#16](https://github.com/esploro-group/eventindex/issues/16)),
+and `eventindex-mcp` does not yet apply `blocked_jurisdictions` from your config
+([#3](https://github.com/esploro-group/eventindex/issues/3)). Cursor, Gemini CLI, the
+`config.toml` block for Codex and a worked session are in
+[Coding agents](documentation/docs/integrations/agent-harnesses.md).
 
 ## Integrations
 

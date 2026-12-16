@@ -78,6 +78,11 @@ MCP examples look there for the binaries; `EVENTINDEX_API_BIN` and
 - `examples/`: MCP clients (MCP SDK, LangChain, OpenAI Agents) and a Python
   treasury report.
 - `docs/`: design notes. `documentation/`: the MkDocs site.
+- `.claude-plugin/`, `.mcp.json`, `skills/`, `commands/`: the Claude Code and
+  Codex plugin for people using EventIndex (user setup is in
+  `documentation/docs/integrations/agent-harnesses.md`).
+  `python3 scripts/check-plugin.py` checks them in CI. If you change an MCP
+  tool's inputs or outputs, update the skills that call it.
 
 ## Conventions
 

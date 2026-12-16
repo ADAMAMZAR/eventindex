@@ -31,6 +31,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - name: Check plugin manifests and skills
+        run: python3 scripts/check-plugin.py
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 

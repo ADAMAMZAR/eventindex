@@ -44,6 +44,7 @@ nav:
     - Configuration: getting-started/configuration.md
   - Integrations:
     - MCP server: integrations/mcp.md
+    - Coding Agents (Claude Code, Codex, Cursor, Gemini): integrations/agent-harnesses.md
     - Python SDK & DuckDB: integrations/python.md
     - OpenAPI: integrations/openapi.md
   - Architecture:

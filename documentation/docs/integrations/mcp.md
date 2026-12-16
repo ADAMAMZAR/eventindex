@@ -51,6 +51,9 @@ default compliance policy. Logs go to stderr; set the level with `RUST_LOG`
 claude mcp add eventindex -- eventindex-mcp
 ```
 
+For the plugin, which adds treasury and risk skills and works in Codex too, see
+[Coding agents](agent-harnesses.md).
+
 ### Claude Desktop
 
 `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or

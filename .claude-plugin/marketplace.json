@@ -1,0 +1,20 @@
+{
+  "name": "eventindex",
+  "description": "The EventIndex plugin for Claude Code, served from the eventindex repository itself.",
+  "owner": {
+    "name": "Esploro Group"
+  },
+  "plugins": [
+    {
+      "name": "eventindex",
+      "source": "./",
+      "description": "Event-risk exposure, pre-trade compliance checks and hedge simulation for treasury and risk teams, through the read-only eventindex-mcp server.",
+      "category": "finance",
+      "tags": [
+        "treasury",
+        "risk",
+        "mcp"
+      ]
+    }
+  ]
+}
