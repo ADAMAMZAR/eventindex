@@ -309,6 +309,15 @@ Contributions are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) first and
 follow the [code of conduct](CODE_OF_CONDUCT.md). Report vulnerabilities
 privately to **hello@esploro.group**, as described in [SECURITY.md](SECURITY.md).
 
+## Further reading
+
+[*Governed by Design*](https://github.com/esploro-group/governed-by-design) is an open book series from Esploro Group Press on building compliant AI agents in financial services. These chapters discuss the problems this project addresses:
+
+- *Architecture & Strategy*, Chapter 5: [Policy Enforcement Architecture](https://esploro-group.github.io/governed-by-design/architecture/arc-5/)
+- *Governance & Risk*, Chapter 10: [Observability and Audit Evidence](https://esploro-group.github.io/governed-by-design/governance/gov-10/)
+
+The book's [tools page](https://esploro-group.github.io/governed-by-design/tools/) lists this project next to open-source alternatives.
+
 <!-- contributors:start -->
 ## Contributors
 
