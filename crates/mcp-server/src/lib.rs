@@ -20,7 +20,7 @@ use api_gateway::{
     handlers::{PortfolioSummary, SurfaceListItem},
     PortfolioService,
 };
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use compliance_router::{
     Attestation, ComplianceChecker, ComplianceContext, HedgerInfo, OrderInfo, PolicyGraph,
     SurfaceInfo,
@@ -37,6 +37,7 @@ use rmcp::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 /// Upper bound on Monte Carlo paths per call, to keep tool latency bounded.
@@ -163,6 +164,9 @@ pub struct HedgeScenarioParams {
     /// RNG seed for reproducible results (default 42).
     #[serde(default)]
     pub seed: Option<u64>,
+    /// Optional UTC timestamp (RFC 3339) used for scenario timestamps; defaults to now when absent.
+    #[serde(default)]
+    pub as_of: Option<DateTime<Utc>>,
 }
 
 fn default_scenario_name() -> String {
@@ -515,15 +519,24 @@ impl EventIndexMcp {
         Parameters(p): Parameters<HedgeScenarioParams>,
     ) -> Result<CallToolResult, ErrorData> {
         let scenario = build_scenario(&p)?;
+        let as_of = scenario.created_at;
         let n = p
             .num_simulations
             .unwrap_or(10_000)
             .clamp(100, MAX_SIMULATIONS);
         let engine = MonteCarloEngine::new(n).with_seed(p.seed.unwrap_or(42));
-        let analysis = tokio::task::spawn_blocking(move || engine.simulate(&scenario))
+        let mut analysis = tokio::task::spawn_blocking(move || engine.simulate(&scenario))
             .await
             .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
-        Ok(CallToolResult::structured(to_value(&analysis)?))
+        analysis.calculated_at = as_of;
+        if p.as_of.is_some() {
+            analysis.monte_carlo_stats.execution_time_ms = 0;
+        }
+        let mut value = to_value(&analysis)?;
+        if let Some(obj) = value.as_object_mut() {
+            obj.insert("as_of".into(), json!(as_of));
+        }
+        Ok(CallToolResult::structured(value))
     }
 }
 
@@ -637,6 +650,60 @@ impl std::fmt::Display for SelfCheck {
     }
 }
 
+fn push_str(buf: &mut Vec<u8>, s: &str) {
+    buf.extend_from_slice(&(s.len() as u64).to_le_bytes());
+    buf.extend_from_slice(s.as_bytes());
+}
+
+fn canonical_scenario_bytes(p: &HedgeScenarioParams, seed: u64, as_of: DateTime<Utc>) -> Vec<u8> {
+    let mut buf = Vec::new();
+    buf.extend_from_slice(&seed.to_le_bytes());
+    buf.extend_from_slice(&as_of.timestamp().to_le_bytes());
+    buf.extend_from_slice(&as_of.timestamp_subsec_nanos().to_le_bytes());
+    push_str(&mut buf, &p.name);
+    buf.extend_from_slice(&p.base_revenue.to_bits().to_le_bytes());
+    buf.extend_from_slice(&p.base_costs.to_bits().to_le_bytes());
+    push_str(&mut buf, &p.currency);
+    buf.extend_from_slice(&p.num_simulations.unwrap_or(10_000).to_le_bytes());
+    buf.extend_from_slice(&(p.risk_events.len() as u64).to_le_bytes());
+    for ev in &p.risk_events {
+        push_str(&mut buf, &ev.name);
+        buf.extend_from_slice(&ev.probability.to_bits().to_le_bytes());
+        buf.extend_from_slice(&ev.impact_min.to_bits().to_le_bytes());
+        buf.extend_from_slice(&ev.impact_mode.to_bits().to_le_bytes());
+        buf.extend_from_slice(&ev.impact_max.to_bits().to_le_bytes());
+        match ev.hedge_effectiveness {
+            Some(h) => {
+                buf.push(1);
+                buf.extend_from_slice(&h.to_bits().to_le_bytes());
+            }
+            None => buf.push(0),
+        }
+        buf.extend_from_slice(&ev.hedge_cost.to_bits().to_le_bytes());
+        match &ev.surface_id {
+            Some(s) => {
+                buf.push(1);
+                push_str(&mut buf, s);
+            }
+            None => buf.push(0),
+        }
+    }
+    buf
+}
+
+fn deterministic_uuid(scope: &[u8], payload: &[u8]) -> Uuid {
+    let mut input = Vec::with_capacity(scope.len() + 1 + payload.len());
+    input.extend_from_slice(scope);
+    input.push(0);
+    input.extend_from_slice(payload);
+    let digest = Sha256::digest(&input);
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x50;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Uuid::from_bytes(bytes)
+}
+
 /// Translate the flat tool input into the FP&A crate's scenario model.
 pub fn build_scenario(p: &HedgeScenarioParams) -> Result<ForecastingScenario, ErrorData> {
     if p.risk_events.is_empty() {
@@ -645,6 +712,9 @@ pub fn build_scenario(p: &HedgeScenarioParams) -> Result<ForecastingScenario, Er
             None,
         ));
     }
+    let seed = p.seed.unwrap_or(42);
+    let now = p.as_of.unwrap_or_else(Utc::now);
+    let canonical = canonical_scenario_bytes(p, seed, now);
     let mut risk_factors = Vec::new();
     let mut positions = Vec::new();
     for (i, ev) in p.risk_events.iter().enumerate() {
@@ -668,7 +738,7 @@ pub fn build_scenario(p: &HedgeScenarioParams) -> Result<ForecastingScenario, Er
                 ));
             }
         }
-        let id = Uuid::new_v4();
+        let id = deterministic_uuid(format!("risk:{i}").as_bytes(), &canonical);
         let hedged = ev.hedge_effectiveness.is_some();
         risk_factors.push(RiskFactor {
             id,
@@ -696,14 +766,13 @@ pub fn build_scenario(p: &HedgeScenarioParams) -> Result<ForecastingScenario, Er
             });
         }
     }
-    let now = Utc::now();
     let margin = if p.base_revenue != 0.0 {
         (p.base_revenue - p.base_costs) / p.base_revenue
     } else {
         0.0
     };
     Ok(ForecastingScenario {
-        scenario_id: Uuid::new_v4(),
+        scenario_id: deterministic_uuid(b"scenario", &canonical),
         name: p.name.clone(),
         description: "Created via eventindex-mcp simulate_hedge_scenario".into(),
         budget_assumptions: BudgetAssumptions {
@@ -749,5 +818,52 @@ impl ServerHandler for EventIndexMcp {
                  All tools are read-only; no orders are routed. Portfolio and market data \
                  come from the bundled demo dataset.",
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn sample_params(seed: Option<u64>, as_of: Option<DateTime<Utc>>) -> HedgeScenarioParams {
+        HedgeScenarioParams {
+            name: "Unit test".into(),
+            base_revenue: 100.0,
+            base_costs: 80.0,
+            currency: "USD".into(),
+            risk_events: vec![RiskEventInput {
+                name: "Risk A".into(),
+                probability: 0.25,
+                impact_min: 1.0,
+                impact_mode: 2.0,
+                impact_max: 5.0,
+                hedge_effectiveness: Some(0.5),
+                hedge_cost: 0.5,
+                surface_id: Some("SURF-1".into()),
+            }],
+            num_simulations: Some(500),
+            seed,
+            as_of,
+        }
+    }
+
+    #[test]
+    fn build_scenario_ids_and_timestamps_are_deterministic() {
+        let ts = Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap();
+        let s1 = build_scenario(&sample_params(Some(42), Some(ts))).unwrap();
+        let s2 = build_scenario(&sample_params(Some(42), Some(ts))).unwrap();
+        assert_eq!(s1.scenario_id, s2.scenario_id);
+        assert_eq!(s1.risk_factors[0].id, s2.risk_factors[0].id);
+        assert_eq!(
+            s1.hedging_strategy.positions[0].hedged_risk_factor_id,
+            s1.risk_factors[0].id
+        );
+        assert_eq!(s1.created_at, ts);
+        assert_eq!(s1.updated_at, ts);
+
+        let s3 = build_scenario(&sample_params(Some(99), Some(ts))).unwrap();
+        assert_ne!(s1.scenario_id, s3.scenario_id);
+        assert_ne!(s1.risk_factors[0].id, s3.risk_factors[0].id);
     }
 }
