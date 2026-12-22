@@ -47,7 +47,7 @@ graph TB
 | Binary | Crate | What it does |
 |---|---|---|
 | `eventindex-api` | `api-gateway` | axum REST API for the CFO/CRO terminal: portfolio, CRR, exposures, routing controls, surfaces, analytics. Demo data, no auth. |
-| `eventindex-mcp` | `mcp-server` | MCP server over stdio (built on `rmcp`) with nine read-only tools: portfolio queries, pre-trade compliance checks, Monte Carlo hedge simulation. |
+| `eventindex-mcp` | `mcp-server` | MCP server over stdio (built on `rmcp`) with ten read-only tools: portfolio queries, scheduled events in a time window, pre-trade compliance checks, Monte Carlo hedge simulation. |
 | `eventindex` | `eventindex-core` | Loads `eventindex.toml`, starts the modules named in `--features` (if compiled in), runs periodic health checks and in-process message routing until Ctrl+C. |
 
 The binaries are independent processes; none of them calls another.

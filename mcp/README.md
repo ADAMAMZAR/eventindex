@@ -17,6 +17,7 @@ cancels an order.
 | Tool | What it does | Backed by |
 |---|---|---|
 | `list_surfaces` | Event-risk surfaces with category, status, expected resolution | `api_gateway::PortfolioService` |
+| `check_event_window` | Scheduled events from the `--events` file that affect an asset between two UTC times, and the file's sha256 | `api_gateway::EventCalendar` |
 | `get_market_snapshot` | Best bid/ask, last, 24h volume, implied probability for a surface | `api_gateway::PortfolioService` |
 | `list_hedgers` | Hedger portfolio ids | `api_gateway::PortfolioService` |
 | `get_portfolio` | Positions, CRR dashboard, unhedged exposures, routing controls | `api_gateway::PortfolioService` |

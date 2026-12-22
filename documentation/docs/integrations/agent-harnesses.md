@@ -86,7 +86,7 @@ The plugin provides:
 
 | Component | Name | Use |
 |---|---|---|
-| MCP server | `eventindex` | `eventindex-mcp` over stdio, nine read-only tools |
+| MCP server | `eventindex` | `eventindex-mcp` over stdio, ten read-only tools |
 | Skill | `eventindex-exposure` | Event-risk exposure for a portfolio |
 | Skill | `eventindex-hedge-compliance` | Check a hedge order against the compliance policy |
 | Skill | `eventindex-hedge-simulation` | Simulate a hedge: budget-at-risk, hedged vs unhedged |

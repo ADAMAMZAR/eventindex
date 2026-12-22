@@ -17,6 +17,7 @@ cancels an order.
 | Tool | What it does | Backed by |
 |---|---|---|
 | `list_surfaces` | Event-risk surfaces with category, status, expected resolution | `api_gateway::PortfolioService` |
+| `check_event_window` | Scheduled events from the `--events` file that affect an asset between two UTC times, and the file's sha256 | `api_gateway::EventCalendar` |
 | `get_market_snapshot` | Best bid/ask, last, 24h volume, implied probability for a surface | `api_gateway::PortfolioService` |
 | `list_hedgers` | Hedger portfolio ids | `api_gateway::PortfolioService` |
 | `get_portfolio` | Positions, CRR dashboard, unhedged exposures, routing controls | `api_gateway::PortfolioService` |
@@ -30,6 +31,21 @@ In `simulate_hedge_scenario`, `var_95` is each case's expected value minus its
 5th percentile and `cvar_95` is its expected value minus the mean of its worst 5%
 of paths. `prob_miss_budget` is the share of paths strictly below the budget,
 `base_revenue - base_costs`; the hedged and unhedged cases use the same budget.
+
+`check_event_window` needs a server started with
+[`--events`](../getting-started/configuration.md#events-file). Without a file it
+returns an error, not an empty list. It takes no hedger and no attestation:
+
+```json
+{ "asset": ["USD", "UST-10Y"], "start": "2027-01-01T00:00:00Z", "end": "2027-01-31T00:00:00Z", "categories": ["Macro"] }
+```
+
+Both ends of the window are included. The result holds `events` (earliest first),
+`assets_not_in_calendar` (the assets that no event in the file names, so a
+misspelt name does not look like a quiet window) and `event_set_hash`. With
+`--events`, `event_set_hash` is the sha256 of the file here and in
+`check_order_compliance` and `get_compliance_policy`, so you can match an order
+check to the calendar it was made against.
 
 Portfolio and market data come from the bundled demo dataset (the same one the
 REST API serves). Compliance and simulation tools run the production code paths
