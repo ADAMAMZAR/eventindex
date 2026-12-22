@@ -1,7 +1,7 @@
 //! End-to-end MCP protocol tests: a real rmcp client talks to the server over
 //! an in-memory duplex pipe (the same framing as stdio).
 
-use api_gateway::PortfolioService;
+use api_gateway::{EventCalendar, PortfolioService};
 use compliance_router::PolicyGraph;
 use eventindex_mcp::{policy_with_extra_blocks, EventIndexMcp};
 use rmcp::{
@@ -56,6 +56,7 @@ async fn advertises_all_tools_as_read_only() {
     assert_eq!(
         names,
         vec![
+            "check_event_window",
             "check_order_compliance",
             "get_compliance_policy",
             "get_market_snapshot",
@@ -458,4 +459,159 @@ async fn hedge_simulation_with_as_of_gives_byte_identical_json_and_tracks_seed()
         sc["base_case"]["expected_value"]
     );
     client.cancel().await.unwrap();
+}
+
+fn calendar(rows: &[(&str, &str, &str, &[&str])]) -> EventCalendar {
+    let rows: Vec<Value> = rows
+        .iter()
+        .map(|(id, category, scheduled_at, assets)| {
+            json!({
+                "event_id": id,
+                "name": format!("{id} release"),
+                "category": category,
+                "scheduled_at": scheduled_at,
+                "source": "fixture",
+                "affected_assets": assets,
+            })
+        })
+        .collect();
+    EventCalendar::from_json(&serde_json::to_vec(&rows).unwrap()).unwrap()
+}
+
+fn window_calendar() -> EventCalendar {
+    calendar(&[
+        ("AT-END", "Macro", "2027-01-31T00:00:00Z", &["USD"]),
+        ("AFTER", "Macro", "2027-01-31T00:00:01Z", &["USD"]),
+        ("BEFORE", "Macro", "2026-12-31T23:59:59Z", &["USD"]),
+        ("AT-START", "Macro", "2027-01-01T00:00:00Z", &["USD"]),
+        (
+            "INSIDE",
+            "Regulatory",
+            "2027-01-15T13:30:00Z",
+            &["ABC", "USD"],
+        ),
+        ("OTHER", "Corporate", "2027-01-20T21:00:00Z", &["XYZ"]),
+    ])
+}
+
+fn with_calendar(calendar: EventCalendar) -> EventIndexMcp {
+    EventIndexMcp::with_portfolio(PolicyGraph::new(), PortfolioService::with_events(calendar))
+}
+
+fn window(overrides: Value) -> Value {
+    let mut base = json!({
+        "asset": "USD",
+        "start": "2027-01-01T00:00:00Z",
+        "end": "2027-01-31T00:00:00Z"
+    });
+    for (k, v) in overrides.as_object().unwrap() {
+        base[k] = v.clone();
+    }
+    base
+}
+
+fn event_ids(r: &CallToolResult) -> Vec<&str> {
+    structured(r)["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["event_id"].as_str().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn check_event_window_returns_the_events_inside_the_window() {
+    let sha256 = window_calendar().sha256().to_string();
+    let client = connect(with_calendar(window_calendar())).await;
+
+    let r = call(&client, "check_event_window", window(json!({}))).await;
+    assert_eq!(event_ids(&r), ["AT-START", "INSIDE", "AT-END"]);
+    assert_eq!(structured(&r)["event_set_hash"], json!(sha256));
+    assert_eq!(structured(&r)["assets_not_in_calendar"], json!([]));
+    assert_eq!(
+        structured(&r)["events"][1],
+        json!({
+            "event_id": "INSIDE",
+            "name": "INSIDE release",
+            "category": "Regulatory",
+            "scheduled_at": "2027-01-15T13:30:00Z",
+            "source": "fixture",
+            "affected_assets": ["ABC", "USD"]
+        })
+    );
+
+    for (overrides, expected) in [
+        (json!({"asset": ["xyz", " ABC "]}), vec!["INSIDE", "OTHER"]),
+        (json!({"categories": ["regulatory"]}), vec!["INSIDE"]),
+        (json!({"categories": ["Macro"]}), vec!["AT-START", "AT-END"]),
+        (
+            json!({"categories": []}),
+            vec!["AT-START", "INSIDE", "AT-END"],
+        ),
+        (json!({"asset": "XYZ", "categories": ["Macro"]}), vec![]),
+        (json!({"end": "2027-01-01T00:00:00Z"}), vec!["AT-START"]),
+    ] {
+        let r = call(&client, "check_event_window", window(overrides.clone())).await;
+        assert_eq!(event_ids(&r), expected, "{overrides}");
+    }
+
+    let r = call(
+        &client,
+        "check_event_window",
+        window(json!({"asset": ["USDD", "XYZ"]})),
+    )
+    .await;
+    assert_eq!(event_ids(&r), ["OTHER"]);
+    assert_eq!(structured(&r)["assets_not_in_calendar"], json!(["USDD"]));
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn check_event_window_rejects_a_bad_window() {
+    let client = connect(with_calendar(window_calendar())).await;
+    for (overrides, expected) in [
+        (json!({"end": "2026-12-01T00:00:00Z"}), "before start"),
+        (json!({"start": "2027-01-01"}), "start"),
+        (json!({"end": "2027-01-31T00:00:00+08:00"}), "UTC"),
+        (json!({"asset": []}), "asset"),
+        (json!({"asset": ["USD", " "]}), "asset"),
+        (json!({"categories": ["Weather"]}), "Weather"),
+    ] {
+        let mut params = CallToolRequestParams::new("check_event_window");
+        if let Value::Object(map) = window(overrides) {
+            params = params.with_arguments(map);
+        }
+        let e = client.call_tool(params).await.unwrap_err().to_string();
+        assert!(e.contains(expected), "{expected}: {e}");
+    }
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn check_event_window_without_a_calendar_is_an_error_not_an_empty_list() {
+    let client = connect(EventIndexMcp::default()).await;
+    let r = call(&client, "check_event_window", window(json!({}))).await;
+    assert_eq!(r.is_error, Some(true));
+    let text = r.content[0].as_text().unwrap().text.clone();
+    assert!(text.contains("--events"), "{text}");
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn event_set_hash_is_the_events_files_sha256() {
+    let at = |time| calendar(&[("CPI", "Macro", time, &["USD"])]);
+    let mut hashes = Vec::new();
+    for time in ["2027-01-13T13:30:00Z", "2027-01-13T16:30:00Z"] {
+        let sha256 = at(time).sha256().to_string();
+        let client = connect(with_calendar(at(time))).await;
+        let check = call(&client, "check_order_compliance", order(json!({}))).await;
+        let policy = call(&client, "get_compliance_policy", json!({})).await;
+        let events = call(&client, "check_event_window", window(json!({}))).await;
+        for r in [&check, &policy, &events] {
+            assert_eq!(structured(r)["event_set_hash"], json!(sha256));
+        }
+        hashes.push(sha256);
+        client.cancel().await.unwrap();
+    }
+    assert_ne!(hashes[0], hashes[1]);
 }

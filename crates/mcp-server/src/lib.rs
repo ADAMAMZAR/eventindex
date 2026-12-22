@@ -4,6 +4,7 @@
 //! clients (Claude Code, Claude Desktop, Cursor, VS Code, agent frameworks):
 //!
 //! - event-risk surfaces and their market snapshots,
+//! - the scheduled events that affect an asset in a time window (`--events`),
 //! - hedger portfolios, CRR (calendar-risk reduction) metrics and unhedged exposures,
 //! - the compliance router's pre-trade checks (taxonomy, jurisdiction, retail,
 //!   tier, EQC approval, position limits, MNPI attestation),
@@ -17,8 +18,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use api_gateway::{
+    events::parse_utc,
     handlers::{PortfolioSummary, SurfaceListItem},
-    PortfolioService,
+    PortfolioService, ScheduledEvent, SurfaceCategory,
 };
 use chrono::{DateTime, Utc};
 use compliance_router::{
@@ -72,6 +74,26 @@ pub struct SurfaceIdParams {
 pub struct HedgerIdParams {
     /// Hedger identifier, e.g. "HEDGE-PHARMA-001". Use `list_hedgers` to discover ids.
     pub hedger_id: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(untagged)]
+pub enum Assets {
+    One(String),
+    Many(Vec<String>),
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct EventWindowParams {
+    /// Asset name or list of names as in the events file, e.g. "USD" or ["USD", "UST-10Y"]. Upper and lower case match.
+    pub asset: Assets,
+    /// Start of the window, included: UTC RFC 3339, e.g. "2027-01-13T00:00:00Z".
+    pub start: String,
+    /// End of the window, included: UTC RFC 3339, e.g. "2027-01-14T00:00:00Z".
+    pub end: String,
+    /// Categories to keep: "Regulatory", "Macro", "Infrastructure", "Commodity", "Corporate" or "Technology". Omit for all.
+    #[serde(default)]
+    pub categories: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -204,6 +226,18 @@ fn parse_tier(s: &str) -> Option<HedgerTier> {
     }
 }
 
+fn parse_category(s: &str) -> Result<SurfaceCategory, String> {
+    SurfaceCategory::ALL
+        .into_iter()
+        .find(|c| c.as_str().eq_ignore_ascii_case(s.trim()))
+        .ok_or_else(|| {
+            format!(
+                "unknown category '{s}'; use one of {}",
+                SurfaceCategory::ALL.map(|c| c.as_str()).join(", ")
+            )
+        })
+}
+
 fn parse_side(s: &str) -> Option<OrderSide> {
     match s.trim().to_ascii_lowercase().as_str() {
         "buy" | "b" => Some(OrderSide::Buy),
@@ -265,6 +299,9 @@ impl EventIndexMcp {
     }
 
     fn event_set_hash(&self) -> Result<String, ErrorData> {
+        if let Some(calendar) = self.portfolio.event_calendar() {
+            return Ok(calendar.sha256().to_string());
+        }
         let mut surfaces = self.portfolio.list_surfaces();
         surfaces.sort_by(|a, b| a.surface_id.cmp(&b.surface_id));
         let canonical: Vec<Value> = surfaces
@@ -309,6 +346,72 @@ impl EventIndexMcp {
         Ok(CallToolResult::structured(
             json!({ "surfaces": to_value(&items)? }),
         ))
+    }
+
+    #[tool(
+        description = "List the scheduled events that affect an asset, or any of several assets, between two UTC times, earliest first: id, name, category, scheduled_at, source and affected_assets. Needs a server started with --events. assets_not_in_calendar names the assets that no event in the file affects, so check their spelling before you read an empty list as a quiet window. event_set_hash is the sha256 of the events file, the same value check_order_compliance returns.",
+        annotations(
+            title = "Events in a time window",
+            read_only_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn check_event_window(
+        &self,
+        Parameters(p): Parameters<EventWindowParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let invalid = |message: String| ErrorData::invalid_params(message, None);
+        let start = parse_utc("start", &p.start).map_err(invalid)?;
+        let end = parse_utc("end", &p.end).map_err(invalid)?;
+        if end < start {
+            return Err(invalid(format!(
+                "end {} is before start {}",
+                p.end, p.start
+            )));
+        }
+        let assets = match p.asset {
+            Assets::One(asset) => vec![asset],
+            Assets::Many(assets) => assets,
+        };
+        let assets: Vec<&str> = assets.iter().map(|a| a.trim()).collect();
+        if assets.is_empty() || assets.contains(&"") {
+            return Err(invalid("asset must name at least one asset".into()));
+        }
+        let categories = p
+            .categories
+            .iter()
+            .map(|c| parse_category(c))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(invalid)?;
+        let Some(calendar) = self.portfolio.event_calendar() else {
+            return Ok(CallToolResult::error(vec![ContentBlock::text(
+                "No events file is loaded, so there is no calendar to check. Start eventindex-mcp with --events <file>.",
+            )]));
+        };
+
+        let affects = |event: &ScheduledEvent, asset: &str| {
+            event
+                .affected_assets
+                .iter()
+                .any(|a| a.eq_ignore_ascii_case(asset))
+        };
+        let mut events: Vec<&ScheduledEvent> = calendar
+            .events()
+            .iter()
+            .filter(|e| (start..=end).contains(&e.scheduled_at))
+            .filter(|e| categories.is_empty() || categories.contains(&e.category))
+            .filter(|e| assets.iter().any(|a| affects(e, a)))
+            .collect();
+        events.sort_by_key(|e| (e.scheduled_at, &e.event_id));
+        let not_in_calendar: Vec<&str> = assets
+            .into_iter()
+            .filter(|a| !calendar.events().iter().any(|e| affects(e, a)))
+            .collect();
+        Ok(CallToolResult::structured(json!({
+            "events": to_value(&events)?,
+            "assets_not_in_calendar": not_in_calendar,
+            "event_set_hash": calendar.sha256(),
+        })))
     }
 
     #[tool(
@@ -842,6 +945,7 @@ impl ServerHandler for EventIndexMcp {
                 "EventIndex: enterprise event-risk hedging for treasury and risk teams. \
                  Use list_surfaces / list_hedgers to discover ids, get_portfolio and \
                  get_unhedged_exposures to understand a hedger's calendar risk, \
+                 check_event_window for the scheduled events that affect an asset, \
                  check_order_compliance before proposing any hedge, and \
                  simulate_hedge_scenario to quantify budget-at-risk with and without hedges. \
                  All tools are read-only; no orders are routed. Portfolio and market data \

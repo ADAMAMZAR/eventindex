@@ -27,7 +27,7 @@ async def main() -> None:
 
             tools = (await session.list_tools()).tools
             print(f"tools ({len(tools)}): {', '.join(sorted(t.name for t in tools))}")
-            assert len(tools) == 9
+            assert len(tools) == 10
 
             summary = await session.call_tool(
                 "get_portfolio_summary", {"hedger_id": "HEDGE-PHARMA-001"}

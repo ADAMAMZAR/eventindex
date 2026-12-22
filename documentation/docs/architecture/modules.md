@@ -37,7 +37,7 @@ listed in [REST API](../api/rest-api.md).
 ### mcp-server
 
 The `eventindex-mcp` binary: an MCP server over stdio, built on `rmcp`, with
-nine read-only tools backed by `api-gateway`, `compliance-router` and `fpa`.
+ten read-only tools backed by `api-gateway`, `compliance-router` and `fpa`.
 See [MCP server](../integrations/mcp.md).
 
 ### shared

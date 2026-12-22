@@ -98,6 +98,7 @@ read-only; none places, routes or cancels an order.
 | Tool | Returns |
 |---|---|
 | `list_surfaces` | Event-risk surfaces with category, status, expected resolution |
+| `check_event_window` | Scheduled events from the `--events` file that affect an asset between two UTC times, and the file's sha256 |
 | `get_market_snapshot` | Bid/ask, last, 24h volume, implied probability for a surface |
 | `list_hedgers` | Hedger portfolio ids |
 | `get_portfolio` | Positions, CRR dashboard, unhedged exposures, routing controls |

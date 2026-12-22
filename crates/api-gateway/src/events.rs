@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use chrono::{DateTime, Utc};
+use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -40,7 +41,7 @@ pub enum EventsError {
     Row { row: usize, message: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ScheduledEvent {
     pub event_id: String,
     pub name: String,
@@ -210,6 +211,16 @@ fn csv_row(headers: &csv::StringRecord, record: &csv::StringRecord) -> Result<Ev
     })
 }
 
+pub fn parse_utc(field: &str, value: &str) -> Result<DateTime<Utc>, String> {
+    DateTime::parse_from_rfc3339(value)
+        .ok()
+        .filter(|t| t.offset().local_minus_utc() == 0)
+        .map(|t| t.with_timezone(&Utc))
+        .ok_or_else(|| {
+            format!("{field} '{value}' is not a UTC RFC 3339 time such as 2027-01-13T13:30:00Z")
+        })
+}
+
 fn validate(row: EventRow) -> Result<ScheduledEvent, String> {
     for (field, value) in [
         ("event_id", &row.event_id),
@@ -230,16 +241,7 @@ fn validate(row: EventRow) -> Result<ScheduledEvent, String> {
                 SurfaceCategory::ALL.map(|c| c.as_str()).join(", ")
             )
         })?;
-    let scheduled_at = DateTime::parse_from_rfc3339(&row.scheduled_at)
-        .ok()
-        .filter(|t| t.offset().local_minus_utc() == 0)
-        .ok_or_else(|| {
-            format!(
-                "scheduled_at '{}' is not a UTC RFC 3339 time such as 2027-01-13T13:30:00Z",
-                row.scheduled_at
-            )
-        })?
-        .with_timezone(&Utc);
+    let scheduled_at = parse_utc("scheduled_at", &row.scheduled_at)?;
     Ok(ScheduledEvent {
         event_id: row.event_id,
         name: row.name,
