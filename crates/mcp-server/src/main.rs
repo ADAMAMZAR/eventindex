@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use api_gateway::{EventCalendar, PortfolioService};
 use clap::Parser;
 use eventindex_mcp::{blocked_taxonomies_from_config, policy_with_extra_blocks, EventIndexMcp};
 use rmcp::{transport::stdio, ServiceExt};
@@ -12,6 +13,10 @@ struct Args {
     /// is added to the default compliance policy.
     #[arg(short, long, env = "EVENTINDEX_CONFIG")]
     config: Option<PathBuf>,
+
+    /// JSON or CSV file of scheduled events to list instead of the demo surfaces.
+    #[arg(long, env = "EVENTINDEX_EVENTS")]
+    events: Option<PathBuf>,
 
     /// Print the tool catalogue as JSON and exit.
     #[arg(long, conflicts_with = "self_check")]
@@ -40,7 +45,20 @@ async fn main() -> anyhow::Result<()> {
         Some(path) => blocked_taxonomies_from_config(path)?,
         None => Vec::new(),
     };
-    let server = EventIndexMcp::new(policy_with_extra_blocks(extra));
+    let portfolio = match &args.events {
+        Some(path) => {
+            let calendar = EventCalendar::load(path)?;
+            eprintln!(
+                "listing {} events from {} (sha256 {})",
+                calendar.events().len(),
+                path.display(),
+                calendar.sha256()
+            );
+            PortfolioService::with_events(calendar)
+        }
+        None => PortfolioService::with_sample_data(),
+    };
+    let server = EventIndexMcp::with_portfolio(policy_with_extra_blocks(extra), portfolio);
 
     if args.self_check {
         let checks = server.self_check().await;

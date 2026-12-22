@@ -8,9 +8,12 @@
 //!
 //! Order endpoints acknowledge requests but do not route to any venue.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use api_gateway::{create_combined_router, AnalyticsState, AppState};
+use api_gateway::{
+    create_combined_router, AnalyticsState, AppState, EventCalendar, PortfolioService,
+};
 use clap::Parser;
 
 #[derive(Debug, Parser)]
@@ -26,6 +29,9 @@ struct Args {
     /// Port to bind.
     #[arg(long, env = "API_PORT", default_value_t = 8080)]
     port: u16,
+    /// JSON or CSV file of scheduled events to list instead of the demo surfaces.
+    #[arg(long, env = "EVENTINDEX_EVENTS")]
+    events: Option<PathBuf>,
 }
 
 #[tokio::main]
@@ -37,8 +43,23 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let args = Args::parse();
+    let state = match &args.events {
+        Some(path) => {
+            let calendar = EventCalendar::load(path)?;
+            tracing::info!(
+                "listing {} events from {} (sha256 {})",
+                calendar.events().len(),
+                path.display(),
+                calendar.sha256()
+            );
+            AppState {
+                portfolio_service: PortfolioService::with_events(calendar),
+            }
+        }
+        None => AppState::new(),
+    };
     let app = create_combined_router(
-        Arc::new(AppState::new()),
+        Arc::new(state),
         Arc::new(AnalyticsState::with_sample_data()),
     );
     let listener = tokio::net::TcpListener::bind((args.host.as_str(), args.port)).await?;

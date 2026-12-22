@@ -43,19 +43,50 @@ The orchestrator logs JSON to stdout and runs until Ctrl+C.
 |---|---|---|
 | `--host <HOST>` | `API_HOST` | `127.0.0.1` |
 | `--port <PORT>` | `API_PORT` | `8080` |
+| `--events <FILE>` | `EVENTINDEX_EVENTS` | none: the demo surfaces ([events file](#events-file)) |
 
-`eventindex-api` does not read `eventindex.toml`; it always serves the
-built-in demo dataset.
+`eventindex-api` does not read `eventindex.toml`. It serves the built-in demo
+dataset; `--events` replaces the listed surfaces.
 
 ### `eventindex-mcp`
 
 | Flag | Env | Meaning |
 |---|---|---|
 | `-c`, `--config <FILE>` | `EVENTINDEX_CONFIG` | Optional `eventindex.toml`; its `[modules.compliance_router].blocked_taxonomies` are added to the default compliance policy. |
+| `--events <FILE>` | `EVENTINDEX_EVENTS` | Optional [events file](#events-file), listed instead of the demo surfaces. |
 | `--list-tools` | | Print the tool catalogue as JSON and exit. |
 | `--self-check` | | Run the doctor checks (tool catalogue, `list_hedgers`, a blocked `sports` order) with the same policy as a normal start, print one `ok` or `FAIL` line per check and exit non-zero if any fails. |
 
 Logs go to stderr because stdout carries the MCP protocol.
+
+## Events file
+
+`--events <FILE>` on `eventindex-api` and `eventindex-mcp` loads a calendar of
+scheduled events with absolute dates. The surface list (`GET /api/v1/surfaces`
+and the `list_surfaces` tool) then holds exactly the events in the file, in
+place of the demo surfaces. The demo hedger's portfolio, the market snapshots
+and the price history do not change.
+
+The file is a JSON array of objects, or a CSV file with a header row, chosen by
+the `.json` or `.csv` extension. Every event needs all six fields:
+
+| Field | Meaning |
+|---|---|
+| `event_id` | Unique id, returned as `surface_id` |
+| `name` | Display name |
+| `category` | `Regulatory`, `Macro`, `Infrastructure`, `Commodity`, `Corporate` or `Technology` |
+| `scheduled_at` | UTC time in RFC 3339, such as `2027-01-13T13:30:00Z`, returned as `expected_resolution` |
+| `source` | Where the date comes from |
+| `affected_assets` | Assets the event affects: a JSON array, or one CSV cell separated by `;`. It may be empty |
+
+[`examples/events.json`](https://github.com/esploro-group/eventindex/blob/main/examples/events.json)
+and [`examples/events.csv`](https://github.com/esploro-group/eventindex/blob/main/examples/events.csv)
+hold the same three sample events.
+
+At start-up the binary reports the number of events and the sha256 of the file:
+`eventindex-api` in its log at the `info` level, `eventindex-mcp` on stderr. A
+duplicate id, a time that is not UTC, an unknown category or a missing or empty
+field stops start-up with an error that names the file, the row and the field.
 
 ## `eventindex.toml`
 

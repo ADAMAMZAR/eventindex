@@ -246,8 +246,8 @@ DuckDB. See [`docs/architecture.md`](docs/architecture.md) and the
 
 | Binary | Flags / environment | Notes |
 |---|---|---|
-| `eventindex-api` | `--host` / `API_HOST` (default `127.0.0.1`), `--port` / `API_PORT` (default `8080`), `RUST_LOG` | Serves the REST API on the demo dataset |
-| `eventindex-mcp` | `--config` / `EVENTINDEX_CONFIG`, `--list-tools`, `--self-check`, `RUST_LOG` (logs go to stderr) | `--config` merges `[modules.compliance_router].blocked_taxonomies` into the policy |
+| `eventindex-api` | `--host` / `API_HOST` (default `127.0.0.1`), `--port` / `API_PORT` (default `8080`), `--events` / `EVENTINDEX_EVENTS`, `RUST_LOG` | Serves the REST API on the demo dataset. `--events` lists the scheduled events in a JSON or CSV file instead of the demo surfaces |
+| `eventindex-mcp` | `--config` / `EVENTINDEX_CONFIG`, `--events` / `EVENTINDEX_EVENTS`, `--list-tools`, `--self-check`, `RUST_LOG` (logs go to stderr) | `--config` merges `[modules.compliance_router].blocked_taxonomies` into the policy; `--events` works as in `eventindex-api` |
 | `eventindex` | `--config` (default `eventindex.toml`), `--features` (comma-separated modules), `--log-level` | Orchestrator; modules must also be compiled in with Cargo features. The compliance-router module applies `blocked_taxonomies` and `blocked_jurisdictions` from the config |
 
 [`eventindex.toml`](eventindex.toml) holds the orchestrator configuration

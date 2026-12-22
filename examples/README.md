@@ -1,5 +1,14 @@
 # Examples
 
+## Events file (`events.json`, `events.csv`)
+
+The same three sample events in both formats that `--events` reads. The dates and sources are placeholders:
+
+```bash
+cargo run -p api-gateway --bin eventindex-api -- --events examples/events.json
+curl -s localhost:8080/api/v1/surfaces
+```
+
 ## Python
 
 ### Treasury report (`python/treasury_report.py`)
