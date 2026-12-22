@@ -45,7 +45,9 @@ eventindex-mcp --list-tools | head                   # sanity check
 Optional: `eventindex-mcp --config eventindex.toml` (or
 `EVENTINDEX_CONFIG=eventindex.toml`) adds
 `[modules.compliance_router].blocked_taxonomies` from your config to the
-default compliance policy. Logs go to stderr; set the level with `RUST_LOG`
+default compliance policy. `eventindex-mcp --events events.json` lists your own
+scheduled events instead of the demo surfaces (see the
+[events file](../getting-started/configuration.md#events-file)). Logs go to stderr; set the level with `RUST_LOG`
 (default `warn`).
 
 ## Client configuration

@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use uuid::Uuid;
 
+use crate::events::EventCalendar;
 use crate::types::*;
 
 /// What one surface contract pays if its event resolves YES, in the same
@@ -59,6 +60,8 @@ pub struct PortfolioService {
     market_data: Arc<RwLock<HashMap<String, MarketDataSnapshot>>>,
     /// Surface metadata
     surfaces: Arc<RwLock<HashMap<String, SurfaceInfo>>>,
+    /// Events from `--events`, listed instead of `surfaces`
+    calendar: Option<EventCalendar>,
 }
 
 /// Internal portfolio state
@@ -113,6 +116,7 @@ impl PortfolioService {
             portfolios: Arc::new(RwLock::new(HashMap::new())),
             market_data: Arc::new(RwLock::new(HashMap::new())),
             surfaces: Arc::new(RwLock::new(HashMap::new())),
+            calendar: None,
         }
     }
 
@@ -121,6 +125,17 @@ impl PortfolioService {
         let service = Self::new();
         service.initialize_sample_data();
         service
+    }
+
+    pub fn with_events(calendar: EventCalendar) -> Self {
+        Self {
+            calendar: Some(calendar),
+            ..Self::with_sample_data()
+        }
+    }
+
+    pub fn event_calendar(&self) -> Option<&EventCalendar> {
+        self.calendar.as_ref()
     }
 
     /// Initialize sample surfaces and portfolios
@@ -569,6 +584,19 @@ impl PortfolioService {
 
     /// Get all available surfaces
     pub fn list_surfaces(&self) -> Vec<SurfaceInfo> {
+        if let Some(calendar) = &self.calendar {
+            return calendar
+                .events()
+                .iter()
+                .map(|e| SurfaceInfo {
+                    surface_id: e.event_id.clone(),
+                    name: e.name.clone(),
+                    category: e.category,
+                    expected_resolution: Some(e.scheduled_at),
+                    status: PositionStatus::Active,
+                })
+                .collect();
+        }
         let surfaces = self.surfaces.read().unwrap();
         surfaces.values().cloned().collect()
     }

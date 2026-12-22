@@ -1,0 +1,26 @@
+[
+  {
+    "event_id": "US-CPI-DEC-2026",
+    "name": "US CPI, December 2026",
+    "category": "Macro",
+    "scheduled_at": "2027-01-13T13:30:00Z",
+    "source": "Sample data; replace with the BLS release calendar",
+    "affected_assets": ["USD", "UST-10Y"]
+  },
+  {
+    "event_id": "FOMC-JAN-2027",
+    "name": "FOMC rate decision, January 2027",
+    "category": "Macro",
+    "scheduled_at": "2027-01-27T19:00:00Z",
+    "source": "Sample data; replace with the Federal Reserve calendar",
+    "affected_assets": ["USD", "UST-2Y"]
+  },
+  {
+    "event_id": "PDUFA-DRUG-ABC",
+    "name": "FDA decision date, Drug ABC",
+    "category": "Regulatory",
+    "scheduled_at": "2027-03-15T21:00:00Z",
+    "source": "Sample data; replace with the company's filing",
+    "affected_assets": ["ABC"]
+  }
+]

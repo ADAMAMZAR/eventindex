@@ -4,6 +4,7 @@
 
 ### Added
 
+- `--events <file>` on `eventindex-api` and `eventindex-mcp`: list the scheduled events in a JSON or CSV file, with absolute dates, instead of the demo surfaces, and report the file's sha256 at start-up (#90).
 - Example: hold hedge orders above a notional threshold for human sign-off with closegate's tool-call gate (#86).
 
 ### Fixed

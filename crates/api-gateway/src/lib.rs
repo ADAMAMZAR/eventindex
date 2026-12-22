@@ -15,6 +15,7 @@ use tracing::info;
 
 pub mod analytics_handlers;
 pub mod auth;
+pub mod events;
 pub mod handlers;
 pub mod portfolio;
 pub mod router;
@@ -22,6 +23,7 @@ pub mod types;
 
 pub use analytics_handlers::AnalyticsState;
 pub use auth::{AuthInfo, PermissionRequirement, SessionStore};
+pub use events::{EventCalendar, EventsError, ScheduledEvent};
 pub use handlers::AppState;
 pub use portfolio::PortfolioService;
 pub use router::{create_analytics_router, create_combined_router, create_router, ServerConfig};

@@ -11,7 +11,9 @@ contract-tested against the axum router, so treat it as the source of truth.
 !!! warning "Demo server"
     `eventindex-api` serves an in-memory demo dataset: one hedger
     (`HEDGE-PHARMA-001`), five surfaces and three market snapshots, plus
-    simulated price history for the analytics endpoints. It has no
+    simulated price history for the analytics endpoints. `--events` lists the
+    events of a [file](../getting-started/configuration.md#events-file) instead
+    of the demo surfaces. It has no
     authentication (see [Authentication](authentication.md)) and is intended
     for local or demo use. Order endpoints acknowledge requests but do not
     route anything to a venue.

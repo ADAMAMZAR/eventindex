@@ -115,6 +115,15 @@ pub enum SurfaceCategory {
 }
 
 impl SurfaceCategory {
+    pub const ALL: [Self; 6] = [
+        Self::Regulatory,
+        Self::Macro,
+        Self::Infrastructure,
+        Self::Commodity,
+        Self::Corporate,
+        Self::Technology,
+    ];
+
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Regulatory => "Regulatory",
