@@ -86,7 +86,7 @@ HEDGE-PHARMA-001 in the US pass compliance?"* to have it call
 | Parametric triggers | Weather, grid and port-congestion trigger conditions for RWA/insurance use cases (feeds are stubbed) | [`rwa-insurance`](crates/rwa-insurance) |
 | Venue gateway | Adapter pattern (FIX, REST), smart order routing with compliance checks; connections are simulated | [`venue-gateway`](crates/venue-gateway) |
 | Messaging and orchestration | NNG req/rep and pub/sub fabric, module registry, feature-flagged module loader | [`messaging`](crates/messaging), [`eventindex-core`](crates/eventindex-core) |
-| MCP server | Nine read-only tools for agents (below) | [`mcp-server`](crates/mcp-server) |
+| MCP server | Ten read-only tools for agents (below) | [`mcp-server`](crates/mcp-server) |
 
 ## MCP server
 
@@ -184,6 +184,10 @@ and `eventindex-mcp` does not yet apply `blocked_jurisdictions` from your config
 | **LangChain / LangGraph** | Agent builders | [`examples/mcp/langchain_agent.py`](examples/mcp/langchain_agent.py) | Smoke run: tool loading and a direct tool call |
 | **OpenAI Agents SDK** | Agent builders | [`examples/mcp/openai_agents.py`](examples/mcp/openai_agents.py) | Smoke run: tool listing and a direct tool call |
 | **Container images** | Deployment | [`Dockerfile`](Dockerfile): `ghcr.io/esploro-group/eventindex`, `ghcr.io/esploro-group/eventindex-mcp` | Built and pushed by CI on `main` |
+
+```sh
+pip install "./sdk/python[analytics]"
+```
 
 ```python
 from eventindex_client import EventIndexClient
